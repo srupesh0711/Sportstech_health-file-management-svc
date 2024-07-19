@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: health-file-management
+  namespace: platform
+  labels:
+    app: health-file-management
+    service: health-file-management
+spec:
+  ports:
+  - name: http
+    port: 80
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: health-file-management
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: platform-health-file-management
+  namespace: platform
+  labels:
+    account: health-file-management
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: health-file-management
+  namespace: platform
+  labels:
+    app: health-file-management
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: health-file-management
+  template:
+    metadata:
+      labels:
+        app: health-file-management
+    spec:
+      serviceAccountName: platform-health-file-management
+      containers:
+      - name: health-file-management
+        image: 556943855344.dkr.ecr.ap-south-1.amazonaws.com/health-file-management-svc:latest-staging
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+        env:
+        - name: PROFILE
+          value: "staging"
