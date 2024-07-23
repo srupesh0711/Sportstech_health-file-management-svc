@@ -51,12 +51,6 @@ public class HealthFileDataServiceImpl implements HealthFileDataService {
 		Specification<HealthFileData> toDate = (root, query, builder) -> builder.lessThanOrEqualTo(root.get("startTime"),
 				to);
 
-		log.info("clientMatches : {}", clientMatches);
-		log.info("source : {}", source);
-		log.info("userMatches : {}", userMatches);
-		log.info("startFrom : {}", startFrom);
-		log.info("toDate : {}", toDate);
-
 		if (StringUtils.isNotBlank(args.getSearch())) {
 			healthFileData = healthFileDataRepository.findAll(clientMatches.and(source).and(userMatches).and(startFrom)
 					.and(toDate).and((Specification<HealthFileData>) args.getSpec()), args.getPageable());
