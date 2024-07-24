@@ -18,6 +18,7 @@ import com.sportstech.config.language.util.SystemMessageScopeConstants;
 import com.sportstech.config.response.Response;
 import com.sportstech.config.response.StandardResponseData;
 import com.sportstech.healthfile.controller.dto.HealthFileMetricsDTO;
+import com.sportstech.healthfile.controller.dto.UserConnectedDeviceDTO;
 import com.sportstech.healthfile.service.HealthFileMetricsService;
 
 @RestController
@@ -42,6 +43,22 @@ public class HealthFileMetricsController {
 				systemMessageHandler.getSystemMessage(SystemMessageCodeConstants.SUCCESS, SystemMessageScopeConstants.GLOBAL)
 						.getBody(),
 				HttpStatus.OK, healthFileMetricService.findDeviceMetrics(platform, deviceType, fromDate, toDate));
+
+	}
+
+	@GetMapping(value = { "/device/count", "/device/count/" })
+	@JsonView(Views.Base.class)
+	public ResponseEntity<StandardResponseData<UserConnectedDeviceDTO>> getUserConnectedDevices(
+			@RequestParam(value = "platform", required = false) String platform,
+			@RequestParam(value = "deviceType", required = false) String deviceType,
+			@RequestParam(value = "fromDate", required = false) Long fromDate,
+			@RequestParam(value = "toDate", required = false) Long toDate) {
+
+		return Response
+				.standard(
+						systemMessageHandler
+								.getSystemMessage(SystemMessageCodeConstants.SUCCESS, SystemMessageScopeConstants.GLOBAL).getBody(),
+						HttpStatus.OK, healthFileMetricService.getUserConnectedDevice());
 
 	}
 
