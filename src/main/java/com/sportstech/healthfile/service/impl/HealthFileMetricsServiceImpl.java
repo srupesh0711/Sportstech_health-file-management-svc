@@ -10,7 +10,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.sportstech.healthfile.controller.dto.HealthFileMetricsDTO;
+import com.sportstech.healthfile.controller.dto.UserConnectedDeviceDTO;
 import com.sportstech.healthfile.repository.ClientEnumRepository;
+import com.sportstech.healthfile.repository.UserHealthFileDeviceRepository;
 import com.sportstech.healthfile.repository.UserHealthFileViewRepository;
 import com.sportstech.healthfile.service.HealthFileMetricsService;
 import com.sportstech.model.healthfile.enums.DeviceTypes;
@@ -23,6 +25,9 @@ public class HealthFileMetricsServiceImpl implements HealthFileMetricsService {
 
 	@Autowired
 	private UserHealthFileViewRepository userHealthFileViewRepository;
+
+	@Autowired
+	private UserHealthFileDeviceRepository userHealthFileDeviceRepository;
 
 	@Autowired
 	private ClientEnumRepository clientEnumRepository;
@@ -55,6 +60,13 @@ public class HealthFileMetricsServiceImpl implements HealthFileMetricsService {
 
 		return totalConnectedDevices;
 
+	}
+
+	@Override
+	public UserConnectedDeviceDTO getUserConnectedDevice() {
+		UserConnectedDeviceDTO deviceConnected = UserConnectedDeviceDTO.builder()
+				.activeConnectedDevice(userHealthFileDeviceRepository.findActiveDevice()).build();
+		return deviceConnected;
 	}
 
 }
