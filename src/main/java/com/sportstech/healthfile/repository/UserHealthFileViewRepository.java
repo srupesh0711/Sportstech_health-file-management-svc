@@ -22,4 +22,35 @@ public interface UserHealthFileViewRepository extends SportstechRepository<UserH
 	List<HealthFileMetricsDTO> countOfConnectedDevices(List<String> platform, List<String> deviceTypes, Long fromDate,
 			Long toDate);
 
+	// @formatter:off
+	@Query(value ="SELECT \n"
+			+ "    COUNT(*) AS totalUsers,\n"
+			+ "    device_type AS healthFileName,\n"
+			+ "    COUNT(CASE \n"
+			+ "    WHEN status = 'ACTIVE' THEN user_id \n"
+			+ "    WHEN status = 'INACTIVE' AND COALESCE(disconnection_time, '9999-12-31') > to_timestamp(:toDate) THEN user_id \n"
+			+ "    END) AS activeUsers,\n"
+			+ "    COUNT(CASE \n"
+			+ "    WHEN status = 'INACTIVE' AND COALESCE(disconnection_time, '9999-12-31') < to_timestamp(:toDate) THEN user_id \n"
+			+ "    END) AS inactiveUsers\n"
+			+ "FROM (\n"
+			+ "    SELECT\n"
+			+ "        user_id,\n"
+			+ "        device_type,\n"
+			+ "        status,\n"
+			+ "        connection_time,\n"
+			+ "        disconnection_time,\n"
+			+ "        ROW_NUMBER() OVER (PARTITION BY user_id, device_type ORDER BY connection_time DESC) AS rn\n"
+			+ "    FROM\n"
+			+ "        user_health_file_view\n"
+			+ "    WHERE\n"
+			+ "    	connection_time BETWEEN to_timestamp(:fromDate) AND to_timestamp(:toDate)\n"
+			+ ") AS ranked_connections\n"
+			+ "WHERE\n"
+			+ "    rn = 1\n"
+			+ "GROUP BY\n"
+			+ "	device_type;", nativeQuery = true)
+	List<HealthFileMetricsDTO> findCountByDeviceType(Long fromDate,
+			Long toDate);
+
 }
