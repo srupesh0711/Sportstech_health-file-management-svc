@@ -11,10 +11,12 @@ import com.sportstech.healthfile.controller.dto.ConnectedDeviceDetails;
 import com.sportstech.healthfile.controller.dto.UserHealthFileConnectedDeviceDTO;
 import com.sportstech.healthfile.repository.AppleWatchRepository;
 import com.sportstech.healthfile.repository.FitbitDeviceRepository;
+import com.sportstech.healthfile.repository.GarminRepository;
 import com.sportstech.healthfile.service.UserHealthFileService;
 import com.sportstech.model.healthfile.AppleWatch;
 import com.sportstech.model.healthfile.FitbitDevice;
 import com.sportstech.model.healthfile.enums.DeviceTypes;
+import com.sportstech.model.healthfile.garmin.Garmin;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -27,6 +29,9 @@ public class UserHealthFileServiceImpl implements UserHealthFileService {
 
 	@Autowired
 	private AppleWatchRepository appleWatchRepository;
+
+	@Autowired
+	private GarminRepository garminRepository;
 
 	@Override
 	public UserHealthFileConnectedDeviceDTO getUserHealthFileConnectedDevice(Long userId) {
@@ -51,6 +56,17 @@ public class UserHealthFileServiceImpl implements UserHealthFileService {
 			connectedDeviceDetails.setDeviceConnectedTime(appleWatchData.get().getConnectionTime());
 			connectedDeviceDetails.setDeviceDisconnectedTime(appleWatchData.get().getDisconnectionTime());
 			connectedDeviceDetails.setStatus(appleWatchData.get().getStatus());
+		}
+		connectedDeviceDetailsList.add(connectedDeviceDetails);
+
+		connectedDeviceDetails = new ConnectedDeviceDetails();
+		Optional<Garmin> garminData = garminRepository.findByUserIdAndOrderBy(userId);
+		connectedDeviceDetails.setDeviceName(DeviceTypes.GARMIN.name());
+		if (garminData.isPresent()) {
+			connectedDeviceDetails.setLastSyncedTime(garminData.get().getLastSyncedTime());
+			connectedDeviceDetails.setDeviceConnectedTime(garminData.get().getConnectionTime());
+			connectedDeviceDetails.setDeviceDisconnectedTime(garminData.get().getDisconnectionTime());
+			connectedDeviceDetails.setStatus(garminData.get().getStatus());
 		}
 		connectedDeviceDetailsList.add(connectedDeviceDetails);
 
