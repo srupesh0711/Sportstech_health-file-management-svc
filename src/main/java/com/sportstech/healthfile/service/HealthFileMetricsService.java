@@ -2,13 +2,21 @@ package com.sportstech.healthfile.service;
 
 import java.util.List;
 
-import com.sportstech.healthfile.controller.dto.HealthFileMetricsDTO;
-import com.sportstech.healthfile.controller.dto.UserConnectedDeviceDTO;
+import com.sportstech.healthfile.controller.dto.UserGoalRefreshDTO;
+import com.sportstech.healthfile.controller.dto.UserHealthMetricsDTO;
+import com.sportstech.model.healthfile.UserActivityMetrics;
+import com.sportstech.model.healthfile.UserOtherMetrics;
 
 public interface HealthFileMetricsService {
 
-	List<HealthFileMetricsDTO> findDeviceMetrics(String platform, String deviceType, Long fromDate, Long toDate);
+	UserGoalRefreshDTO getUserGoalMetrics();
 
-	UserConnectedDeviceDTO getUserConnectedDevice();
+	List<UserActivityMetrics> getUserActivityMetrics(Long from, Long to);
+
+	UserHealthMetricsDTO getUserHealthMetrics(Long from, Long to);
+
+	List<UserOtherMetrics> getUserOtherMetrics(Long from, Long to);
+
+	void prepareUserMetricsAndGoals();
 
 }

@@ -14,8 +14,10 @@ import com.sportstech.config.util.AuthUtil;
 import com.sportstech.config.util.RestUtil;
 import com.sportstech.healthfile.controller.dto.HealthAppConnectionDTO;
 import com.sportstech.healthfile.repository.AppleHealthAppRepository;
+import com.sportstech.healthfile.repository.UserHealthFileSyncRepository;
 import com.sportstech.healthfile.service.AppleHealthAppService;
 import com.sportstech.model.healthfile.AppleHealthApp;
+import com.sportstech.model.healthfile.UserHealthFileSync;
 import com.sportstech.model.user.User;
 
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +28,9 @@ public class AppleHealthAppServiceImpl implements AppleHealthAppService {
 
 	@Autowired
 	private AppleHealthAppRepository appleHealthAppRepository;
+
+	@Autowired
+	private UserHealthFileSyncRepository userHealthFileSyncRepository;
 
 	@Override
 	public String connectDevice(HealthAppConnectionDTO req) {
@@ -39,6 +44,18 @@ public class AppleHealthAppServiceImpl implements AppleHealthAppService {
 			AppleHealthApp newAppleHealthApp = AppleHealthApp.builder().user(user).connectionTime(Instant.now())
 					.lastSyncedTime(Instant.now()).status("ACTIVE").healthApp(true).build();
 			appleHealthAppRepository.save(newAppleHealthApp);
+			Optional<UserHealthFileSync> syncData = userHealthFileSyncRepository.findByUserId(userId);
+			UserHealthFileSync sync = null;
+			if (syncData.isPresent()) {
+				sync = syncData.get();
+				if (sync.isResetLastSyncedTime()) {
+					sync.setLastSyncedTime(newAppleHealthApp.getConnectionTime());
+				}
+			} else {
+				sync = UserHealthFileSync.builder().user(user).lastSyncedTime(newAppleHealthApp.getConnectionTime())
+						.resetLastSyncedTime(false).status("COMPLETED").build();
+			}
+			userHealthFileSyncRepository.save(sync);
 		}
 
 		return "Connected";
@@ -56,6 +73,29 @@ public class AppleHealthAppServiceImpl implements AppleHealthAppService {
 		appleHealthApp.setStatus("INACTIVE");
 		appleHealthAppRepository.save(appleHealthApp);
 		return "Disconnected";
+	}
+
+	@Override
+	public String deactivateDevice(HealthAppConnectionDTO req) {
+		Long userId = AuthUtil.getUserPrincipal().getUserId();
+		log.info("health app deactivate : {}", userId);
+		AppleHealthApp appleHealthApp = appleHealthAppRepository.findByUserIdAndStatus(userId, "ACTIVE").orElseThrow(() -> {
+			throw new ResourceNotFoundException("Could not find user health app connection");
+		});
+		appleHealthApp.setHealthApp(false);
+		appleHealthApp.setDisconnectionTime(Instant.now());
+		appleHealthApp.setStatus("INACTIVE");
+		appleHealthAppRepository.save(appleHealthApp);
+
+		UserHealthFileSync sync = null;
+		Optional<UserHealthFileSync> syncData = userHealthFileSyncRepository.findByUserId(userId);
+		if (syncData.isPresent()) {
+			sync = syncData.get();
+			sync.setResetLastSyncedTime(true);
+			userHealthFileSyncRepository.save(sync);
+		}
+
+		return "Deactivated";
 	}
 
 	@Override

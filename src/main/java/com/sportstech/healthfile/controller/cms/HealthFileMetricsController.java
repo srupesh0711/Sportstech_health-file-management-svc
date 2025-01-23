@@ -19,14 +19,14 @@ import com.sportstech.config.response.Response;
 import com.sportstech.config.response.StandardResponseData;
 import com.sportstech.healthfile.controller.dto.HealthFileMetricsDTO;
 import com.sportstech.healthfile.controller.dto.UserConnectedDeviceDTO;
-import com.sportstech.healthfile.service.HealthFileMetricsService;
+import com.sportstech.healthfile.service.HealthFileDeviceService;
 
 @RestController
 @RequestMapping("/healthfile/metrics")
 public class HealthFileMetricsController {
 
 	@Autowired
-	private HealthFileMetricsService healthFileMetricService;
+	private HealthFileDeviceService healthFileMetricService;
 
 	@Autowired
 	private SystemMessageHandler systemMessageHandler;

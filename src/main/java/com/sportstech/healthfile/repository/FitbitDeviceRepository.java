@@ -7,7 +7,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 
 import com.sportstech.config.jpa.repository.SportstechRepository;
-import com.sportstech.model.healthfile.FitbitDevice;
+import com.sportstech.model.healthfile.fitbit.FitbitDevice;
 
 @RepositoryRestResource(exported = false)
 public interface FitbitDeviceRepository extends SportstechRepository<FitbitDevice, Long> {
