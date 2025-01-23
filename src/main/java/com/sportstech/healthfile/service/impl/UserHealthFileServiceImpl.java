@@ -14,8 +14,8 @@ import com.sportstech.healthfile.repository.FitbitDeviceRepository;
 import com.sportstech.healthfile.repository.GarminRepository;
 import com.sportstech.healthfile.service.UserHealthFileService;
 import com.sportstech.model.healthfile.AppleWatch;
-import com.sportstech.model.healthfile.FitbitDevice;
 import com.sportstech.model.healthfile.enums.DeviceTypes;
+import com.sportstech.model.healthfile.fitbit.FitbitDevice;
 import com.sportstech.model.healthfile.garmin.Garmin;
 
 import lombok.extern.slf4j.Slf4j;

@@ -34,7 +34,7 @@ public class AppleHealthAppMobileController {
 	private SystemMessageHandler systemMessageHandler;
 
 	@PostMapping(value = { "/connect", "/connect/" })
-	ResponseEntity<StandardResponseData<String>> connectHealthFile(@RequestBody HealthAppConnectionDTO req) {
+	ResponseEntity<StandardResponseData<String>> connectHealthApp(@RequestBody HealthAppConnectionDTO req) {
 		return Response
 				.standard(
 						systemMessageHandler
@@ -43,7 +43,16 @@ public class AppleHealthAppMobileController {
 	}
 
 	@PostMapping(value = { "/disconnect", "/disconnect/" })
-	ResponseEntity<StandardResponseData<String>> disconnectHealthFile(@RequestBody HealthAppConnectionDTO req) {
+	ResponseEntity<StandardResponseData<String>> disconnectHealthApp(@RequestBody HealthAppConnectionDTO req) {
+		return Response
+				.standard(
+						systemMessageHandler
+								.getSystemMessage(SystemMessageCodeConstants.SUCCESS, SystemMessageScopeConstants.GLOBAL).getBody(),
+						HttpStatus.OK, appleHealthAppService.disconnectDevice(req));
+	}
+
+	@PostMapping(value = { "/deactivate", "/deactivate/" })
+	ResponseEntity<StandardResponseData<String>> deactivateHealthApp(@RequestBody HealthAppConnectionDTO req) {
 		return Response
 				.standard(
 						systemMessageHandler

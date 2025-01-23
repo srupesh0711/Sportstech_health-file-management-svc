@@ -11,6 +11,8 @@ public interface AppleHealthAppService {
 
 	String disconnectDevice(HealthAppConnectionDTO req);
 
+	String deactivateDevice(HealthAppConnectionDTO req);
+
 	AppleHealthApp findHealthApp();
 
 	AppleHealthApp updateData(Map<String, Object> requestBody);
