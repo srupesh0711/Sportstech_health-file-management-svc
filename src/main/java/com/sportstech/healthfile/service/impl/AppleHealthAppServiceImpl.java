@@ -2,8 +2,12 @@ package com.sportstech.healthfile.service.impl;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.rest.webmvc.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
@@ -27,6 +31,9 @@ import lombok.extern.slf4j.Slf4j;
 public class AppleHealthAppServiceImpl implements AppleHealthAppService {
 
 	@Autowired
+	private RedissonClient redissonClient;
+
+	@Autowired
 	private AppleHealthAppRepository appleHealthAppRepository;
 
 	@Autowired
@@ -37,27 +44,37 @@ public class AppleHealthAppServiceImpl implements AppleHealthAppService {
 		Long userId = AuthUtil.getUserPrincipal().getUserId();
 		User user = User.builder().id(userId).build();
 		log.info("health app exists : {}", userId);
-		Optional<AppleHealthApp> healthApp = appleHealthAppRepository.findByUserIdAndStatus(userId, "ACTIVE");
-		if (healthApp.isPresent()) {
-			throw new SportstechException(HttpStatus.CONFLICT, "User already has active connection");
-		} else {
-			AppleHealthApp newAppleHealthApp = AppleHealthApp.builder().user(user).connectionTime(Instant.now())
-					.lastSyncedTime(Instant.now()).status("ACTIVE").healthApp(true).build();
-			appleHealthAppRepository.save(newAppleHealthApp);
-			Optional<UserHealthFileSync> syncData = userHealthFileSyncRepository.findByUserId(userId);
-			UserHealthFileSync sync = null;
-			if (syncData.isPresent()) {
-				sync = syncData.get();
-				if (sync.isResetLastSyncedTime()) {
-					sync.setLastSyncedTime(newAppleHealthApp.getConnectionTime());
-				}
+		RLock lock = redissonClient.getFairLock("HealthAppConnect-" + userId);
+		try {
+			lock.lock(3, TimeUnit.SECONDS);
+			Optional<AppleHealthApp> healthApp = appleHealthAppRepository.findByUserIdAndStatus(userId, "ACTIVE");
+			if (healthApp.isPresent()) {
+				throw new SportstechException(HttpStatus.CONFLICT, "User already has active connection");
 			} else {
-				sync = UserHealthFileSync.builder().user(user).lastSyncedTime(newAppleHealthApp.getConnectionTime())
-						.resetLastSyncedTime(false).status("COMPLETED").build();
+				AppleHealthApp newAppleHealthApp = AppleHealthApp.builder().user(user).connectionTime(Instant.now())
+						.lastSyncedTime(Instant.now()).status("ACTIVE").healthApp(true).build();
+				appleHealthAppRepository.save(newAppleHealthApp);
+				Optional<UserHealthFileSync> syncData = userHealthFileSyncRepository.findByUserId(userId);
+				UserHealthFileSync sync = null;
+				if (syncData.isPresent()) {
+					sync = syncData.get();
+					if (sync.isResetLastSyncedTime()) {
+						sync.setLastSyncedTime(newAppleHealthApp.getConnectionTime());
+					}
+				} else {
+					sync = UserHealthFileSync.builder().user(user).lastSyncedTime(newAppleHealthApp.getConnectionTime())
+							.resetLastSyncedTime(false).status("COMPLETED").build();
+				}
+				userHealthFileSyncRepository.save(sync);
 			}
-			userHealthFileSyncRepository.save(sync);
+		} catch (Exception e) {
+			log.error(String.format("Error HealthApp Connect for user %s", userId), e.getMessage());
+		} finally {
+			if (Objects.nonNull(lock) && lock.isLocked() && lock.isHeldByCurrentThread()) {
+				lock.unlock();
+				log.info("Released lock for user: {}", userId);
+			}
 		}
-
 		return "Connected";
 	}
 
