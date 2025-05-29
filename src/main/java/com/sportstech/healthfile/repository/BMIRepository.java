@@ -15,5 +15,8 @@ public interface BMIRepository extends SportstechRepository<BMI, Long> {
 
 	@Query(value = "SELECT * FROM BMI WHERE CAST(recorded_date AS DATE) = :myDate AND user_id = :userId ORDER BY recorded_date DESC", nativeQuery = true)
 	Optional<BMI> findByUserIdAndDate(@Param("myDate") Date date, @Param("userId") Long userId);
+	
+	@Query(value = "SELECT * FROM BMI WHERE user_id = :userId ORDER BY recorded_date DESC", nativeQuery = true)
+	Optional<BMI> findByUserId(@Param("userId") Long userId);
 
 }
