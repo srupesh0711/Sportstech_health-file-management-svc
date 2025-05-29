@@ -63,10 +63,12 @@ public class BMIServiceImpl implements BMIService {
 		double heightInMeters;
 		double heightInCm;
 		if ("feet".equalsIgnoreCase(bmi.getHeightUnit())) {
-			double feetPart = Math.floor(bmi.getHeight());
-			double inchesPart = (bmi.getHeight() - feetPart) * 12;
-			heightInMeters = metricsUtil.convertFeetAndInchesToMeters(feetPart, inchesPart);
-			heightInCm = heightInMeters * 100;
+		  // double feetPart = Math.floor(bmi.getHeight());
+		  // double inchesPart = (bmi.getHeight() - feetPart) * 12;
+			// heightInMeters = metricsUtil.convertFeetAndInchesToMeters(feetPart,
+			// inchesPart);
+			heightInCm = bmi.getHeight() * 30.48; // 1 foot = 30.48 cm
+			heightInMeters = heightInCm / 100.0;
 		} else if ("cm".equalsIgnoreCase(bmi.getHeightUnit())) {
 			heightInCm = bmi.getHeight();
 			heightInMeters = heightInCm / 100.0;
@@ -85,6 +87,7 @@ public class BMIServiceImpl implements BMIService {
 
 		double heightSquared = heightInMeters * heightInMeters;
 		double calculatedBMI = weightInKg / heightSquared;
+		calculatedBMI = Math.round(calculatedBMI * 100.0) / 100.0;
 
 		Optional<BMI> existingBMIOpt = bmiRepository.findByUserIdAndDate(date, userId);
 		if (existingBMIOpt.isPresent()) {
