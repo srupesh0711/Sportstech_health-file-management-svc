@@ -48,90 +48,94 @@ public class BMIServiceImpl implements BMIService {
 
 	@Override
 	public BMI saveOrUpdateBMI(BMI bmi) {
-		Long userId = AuthUtil.getUserPrincipal().getUserId();
-		String userTimeZone = AuthUtil.getUserPrincipal().getTimeZone() != null ? AuthUtil.getUserPrincipal().getTimeZone()
-				: timeZoneOfEuropeBerlin;
-		log.info("BMI : userId:{}, timeZone:{}", userId, userTimeZone);
+		double height = bmi.getHeight();
+		if (height != 0.0) {
+				Long userId = AuthUtil.getUserPrincipal().getUserId();
+				String userTimeZone = AuthUtil.getUserPrincipal().getTimeZone() != null
+						? AuthUtil.getUserPrincipal().getTimeZone()
+						: timeZoneOfEuropeBerlin;
+				log.info("BMI : userId:{}, timeZone:{}", userId, userTimeZone);
 
-		log.info(" Local time instant epoch: {}", Instant.now().getEpochSecond());
-		LocalTimeResponseDTO localTimeResponse = metricsUtil.getLocalTime(Instant.now().getEpochSecond(), userTimeZone);
-		Date date = Date
-				.from(localTimeResponse.getLocalDateTime().toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant());
-		log.info(" date to be saved in the db: {}", date.toString());
-		OtherMetricsEnum otherMetrics = otherMetricsRepository.getByValueBMI();
+				log.info(" Local time instant epoch: {}", Instant.now().getEpochSecond());
+				LocalTimeResponseDTO localTimeResponse = metricsUtil.getLocalTime(Instant.now().getEpochSecond(), userTimeZone);
+				Date date = Date
+						.from(localTimeResponse.getLocalDateTime().toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant());
+				log.info(" date to be saved in the db: {}", date.toString());
+				OtherMetricsEnum otherMetrics = otherMetricsRepository.getByValueBMI();
 
-		double heightInMeters;
-		double heightInCm;
-		if ("feet".equalsIgnoreCase(bmi.getHeightUnit())) {
-		  // double feetPart = Math.floor(bmi.getHeight());
-		  // double inchesPart = (bmi.getHeight() - feetPart) * 12;
-			// heightInMeters = metricsUtil.convertFeetAndInchesToMeters(feetPart,
-			// inchesPart);
-			heightInCm = bmi.getHeight() * 30.48; // 1 foot = 30.48 cm
-			heightInMeters = heightInCm / 100.0;
-		} else if ("cm".equalsIgnoreCase(bmi.getHeightUnit())) {
-			heightInCm = bmi.getHeight();
-			heightInMeters = heightInCm / 100.0;
-		} else {
-			throw new IllegalArgumentException("Unsupported height unit: " + bmi.getHeightUnit());
-		}
+				double heightInMeters;
+				double heightInCm;
+				if ("feet".equalsIgnoreCase(bmi.getHeightUnit())) {
+					// double feetPart = Math.floor(bmi.getHeight());
+					// double inchesPart = (bmi.getHeight() - feetPart) * 12;
+					// heightInMeters = metricsUtil.convertFeetAndInchesToMeters(feetPart,
+					// inchesPart);
+					heightInCm = bmi.getHeight() * 30.48; // 1 foot = 30.48 cm
+					heightInMeters = heightInCm / 100.0;
+				} else if ("cm".equalsIgnoreCase(bmi.getHeightUnit())) {
+					heightInCm = bmi.getHeight();
+					heightInMeters = heightInCm / 100.0;
+				} else {
+					throw new IllegalArgumentException("Unsupported height unit: " + bmi.getHeightUnit());
+				}
 
-		double weightInKg;
-		if ("lbs".equalsIgnoreCase(bmi.getWeightUnit())) {
-			weightInKg = metricsUtil.convertLbsToKg(bmi.getWeight());
-		} else if ("kg".equalsIgnoreCase(bmi.getWeightUnit())) {
-			weightInKg = bmi.getWeight();
-		} else {
-			throw new IllegalArgumentException("Unsupported weight unit: " + bmi.getWeightUnit());
-		}
+				double weightInKg;
+				if ("lbs".equalsIgnoreCase(bmi.getWeightUnit())) {
+					weightInKg = metricsUtil.convertLbsToKg(bmi.getWeight());
+				} else if ("kg".equalsIgnoreCase(bmi.getWeightUnit())) {
+					weightInKg = bmi.getWeight();
+				} else {
+					throw new IllegalArgumentException("Unsupported weight unit: " + bmi.getWeightUnit());
+				}
 
-		double heightSquared = heightInMeters * heightInMeters;
-		double calculatedBMI = weightInKg / heightSquared;
-		calculatedBMI = Math.round(calculatedBMI * 100.0) / 100.0;
+				double heightSquared = heightInMeters * heightInMeters;
+				double calculatedBMI = weightInKg / heightSquared;
+				calculatedBMI = Math.round(calculatedBMI * 100.0) / 100.0;
 
-		Optional<BMI> existingBMIOpt = bmiRepository.findByUserIdAndDate(date, userId);
-		if (existingBMIOpt.isPresent()) {
-			BMI existingBMI = existingBMIOpt.get();
-			existingBMI.setBmi(calculatedBMI);
-			existingBMI.setOtherMetrics(otherMetrics);
-			existingBMI.setWeight(weightInKg);
-			existingBMI.setHeight(heightInCm);
-			existingBMI.setAge(bmi.getAge());
-			existingBMI.setGender(bmi.getGender());
-			existingBMI.setRecordedDate(date);
-			existingBMI.setHeightUnit("cm");
-			existingBMI.setWeightUnit("kg");
+				Optional<BMI> existingBMIOpt = bmiRepository.findByUserIdAndDate(date, userId);
+				if (existingBMIOpt.isPresent()) {
+					BMI existingBMI = existingBMIOpt.get();
+					existingBMI.setBmi(calculatedBMI);
+					existingBMI.setOtherMetrics(otherMetrics);
+					existingBMI.setWeight(weightInKg);
+					existingBMI.setHeight(heightInCm);
+					existingBMI.setAge(bmi.getAge());
+					existingBMI.setGender(bmi.getGender());
+					existingBMI.setRecordedDate(date);
+					existingBMI.setHeightUnit("cm");
+					existingBMI.setWeightUnit("kg");
 
-			SummarisedEventData data = new SummarisedEventData();
-			data.setSource("BMI");
-			data.setSourceType("INTERNAL_LOG_METRICS");
-			data.setBMI(calculatedBMI);
-			data.setUserId(userId);
-			data.setTime(Instant.now().getEpochSecond());
-			data.setLocalTime(false);
-			Event<SummarisedEventData> event = Event.<SummarisedEventData>builder().time(Instant.now())
-					.token(AuthUtil.getAuthToken()).name("healthfile-summarised-internal-log-metrics-data").data(data).build();
-			kafkaUtil.sendMessage(healthFileSummarisedDataProcessorTopic, data.getUserId().toString(), event);
+					SummarisedEventData data = new SummarisedEventData();
+					data.setSource("BMI");
+					data.setSourceType("INTERNAL_LOG_METRICS");
+					data.setBMI(calculatedBMI);
+					data.setUserId(userId);
+					data.setTime(Instant.now().getEpochSecond());
+					data.setLocalTime(false);
+					Event<SummarisedEventData> event = Event.<SummarisedEventData>builder().time(Instant.now())
+							.token(AuthUtil.getAuthToken()).name("healthfile-summarised-internal-log-metrics-data").data(data).build();
+					kafkaUtil.sendMessage(healthFileSummarisedDataProcessorTopic, data.getUserId().toString(), event);
 
-			return bmiRepository.save(existingBMI);
-		}
+					return bmiRepository.save(existingBMI);
+				}
 
-		BMI newBMI = BMI.builder().user(User.builder().id(userId).build()).otherMetrics(otherMetrics).bmi(calculatedBMI)
-				.weight(weightInKg).height(heightInCm).gender(bmi.getGender()).age(bmi.getAge()).recordedDate(date)
-				.heightUnit("cm").weightUnit("kg").build();
+				BMI newBMI = BMI.builder().user(User.builder().id(userId).build()).otherMetrics(otherMetrics).bmi(calculatedBMI)
+						.weight(weightInKg).height(heightInCm).gender(bmi.getGender()).age(bmi.getAge()).recordedDate(date)
+						.heightUnit("cm").weightUnit("kg").build();
 
-		SummarisedEventData data = new SummarisedEventData();
-		data.setSource("BMI");
-		data.setSourceType("INTERNAL_LOG_METRICS");
-		data.setBMI(calculatedBMI);
-		data.setUserId(userId);
-		data.setTime(Instant.now().getEpochSecond());
-		data.setLocalTime(false);
-		Event<SummarisedEventData> event = Event.<SummarisedEventData>builder().time(Instant.now())
-				.token(AuthUtil.getAuthToken()).name("healthfile-summarised-internal-log-metrics-data").data(data).build();
-		kafkaUtil.sendMessage(healthFileSummarisedDataProcessorTopic, data.getUserId().toString(), event);
+				SummarisedEventData data = new SummarisedEventData();
+				data.setSource("BMI");
+				data.setSourceType("INTERNAL_LOG_METRICS");
+				data.setBMI(calculatedBMI);
+				data.setUserId(userId);
+				data.setTime(Instant.now().getEpochSecond());
+				data.setLocalTime(false);
+				Event<SummarisedEventData> event = Event.<SummarisedEventData>builder().time(Instant.now())
+						.token(AuthUtil.getAuthToken()).name("healthfile-summarised-internal-log-metrics-data").data(data).build();
+				kafkaUtil.sendMessage(healthFileSummarisedDataProcessorTopic, data.getUserId().toString(), event);
 
-		return bmiRepository.save(newBMI);
-	}
-
+				return bmiRepository.save(newBMI);
+			}
+			return null;
+	  }
 }
