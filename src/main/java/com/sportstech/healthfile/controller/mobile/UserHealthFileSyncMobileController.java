@@ -39,6 +39,7 @@ public class UserHealthFileSyncMobileController {
 						HttpStatus.OK, userHealthFileSyncService.inititateSync());
 	}
 
+	// test
 	@PostMapping(value = { "/sync/get-detail", "/sync/get-detail/" })
 	@JsonView(Views.AppSummarized.class)
 	public ResponseEntity<StandardResponseData<Object>> createUserGoalData(
@@ -51,6 +52,7 @@ public class UserHealthFileSyncMobileController {
 						HttpStatus.OK, "ok");
 	}
 
+	// test
 	@PostMapping(value = { "/sync/delete", "/sync/delete" })
 	@JsonView(Views.AppSummarized.class)
 	public ResponseEntity<StandardResponseData<Object>> deleteUserGoalData(
