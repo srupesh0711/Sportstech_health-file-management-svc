@@ -144,16 +144,14 @@ public class HealthFileMetricsServiceImpl implements HealthFileMetricsService {
 		userGoalsDTO.add(goalData);
 		UserGoalRefreshDTO response = UserGoalRefreshDTO.builder().userGoals(userGoalsDTO).build();
 
+		UserHealthFileSync syncData = userHealthFileSyncRepository.findByUserId(userId).orElse(new UserHealthFileSync());
 		Optional<AppleHealthApp> healthApp = appleHealthAppRepository.findByUserIdAndStatus(userId, "ACTIVE");
-		boolean healthAppConnected = false;
-		if (healthApp.isPresent()) {
-			healthAppConnected = true;
-			UserHealthFileSync syncData = userHealthFileSyncRepository.findByUserId(userId).orElse(new UserHealthFileSync());
-			response.setHealthAppConnected(healthAppConnected);
-			response.setLastSyncedTime(syncData.getLastSyncedTime());
-			response.setHealthApp("Apple HealthApp");
-			response.setSyncStatus(syncData.getStatus());
-		}
+		boolean healthAppConnected = healthApp.isPresent();
+		response.setHealthAppConnected(healthAppConnected);
+		response.setLastSyncedTime(syncData.getLastSyncedTime());
+		response.setHealthApp("Apple HealthApp");
+		response.setSyncStatus(syncData.getStatus());
+
 		return response;
 	}
 

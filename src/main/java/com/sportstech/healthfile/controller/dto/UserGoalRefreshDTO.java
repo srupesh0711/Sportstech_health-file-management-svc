@@ -34,4 +34,7 @@ public class UserGoalRefreshDTO {
 	@Builder.Default
 	private boolean healthAppConnected = false;
 
+	@Builder.Default
+	private boolean syncEnabled = true;
+
 }

@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.redisson.api.RMap;
@@ -19,11 +20,16 @@ import org.springframework.stereotype.Service;
 import com.sportstech.config.model.Event;
 import com.sportstech.config.util.AuthUtil;
 import com.sportstech.config.util.KafkaUtil;
+import com.sportstech.healthfile.repository.AppleHealthAppRepository;
+import com.sportstech.healthfile.repository.UserHealthFileDeviceRepository;
 import com.sportstech.healthfile.repository.UserHealthFileSyncRepository;
 import com.sportstech.healthfile.service.UserHealthFileSyncService;
 import com.sportstech.healthfile.util.MetricsUtil;
+import com.sportstech.model.healthfile.AppleHealthApp;
+import com.sportstech.model.healthfile.UserHealthFileDevice;
 import com.sportstech.model.healthfile.UserHealthFileSync;
 import com.sportstech.model.healthfile.dto.LocalTimeResponseDTO;
+import com.sportstech.model.healthfile.kafka.FitbitDataSyncEventData;
 import com.sportstech.model.healthfile.kafka.SyncDataUpdateEventData;
 import com.sportstech.model.user.User;
 
@@ -36,11 +42,20 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 	@Autowired
 	private UserHealthFileSyncRepository userHealthFileSyncRepository;
 
+	@Autowired
+	private AppleHealthAppRepository appleHealthAppRepository;
+
+	@Autowired
+	private UserHealthFileDeviceRepository userHealthFileDeviceRepository;
+
 	@Value("${default.time.zone.berlin}")
 	private String timeZoneOfEuropeBerlin;
 
 	@Value("${kafka.topic.health.file.refresh.update}")
 	private String syncDataUpdateTopic;
+
+	@Value("${kafka.topic.fitbit.data.sync.initiate}")
+	private String fitbitSyncInitiate;
 
 	@Autowired
 	private RedissonClient redissonClient;
@@ -55,8 +70,6 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 	public UserHealthFileSync inititateSync() {
 		Long userId = AuthUtil.getUserPrincipal().getUserId();
 		UserHealthFileSync syncData = userHealthFileSyncRepository.findByUserId(userId).orElse(new UserHealthFileSync());
-		syncData.setStatus("INITIATED");
-		syncData.setUser(User.builder().id(userId).build());
 
 		String timeZone = AuthUtil.getUserPrincipal().getTimeZone() != null ? AuthUtil.getUserPrincipal().getTimeZone()
 				: timeZoneOfEuropeBerlin;
@@ -71,35 +84,64 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 			dates.add(startDate.toString()); // Add date as a string (e.g., "2024-12-01")
 			startDate = startDate.plusDays(1); // Increment to the next day
 		}
-		List<String> sources = List.of("HEALTH_APP");
-		log.info("User intialised sync userId:{}, datescalculated:{}", userId, dates);
-		Set<String> pendingDates = initializeSync(userId, dates, sources);
-		log.info("User intialised sync userId:{} ,pendingDates:{} ", userId, pendingDates);
-		sendNotification(userId);
+		List<String> sources = new ArrayList<>();
+		UserHealthFileDevice healthFileDevice = userHealthFileDeviceRepository.findByUserId(userId)
+				.orElse(new UserHealthFileDevice());
+		Optional<AppleHealthApp> healthApp = appleHealthAppRepository.findByUserIdAndStatus(userId, "ACTIVE");
+		if (healthApp.isPresent()) {
+			sources.add("HEALTH_APP");
+		}
+		if (healthFileDevice.isDeviceConnected() && "FITBIT".equalsIgnoreCase(healthFileDevice.getDeviceName())) {
+			// sources.add("FITBIT");
+		}
+
+		if (sources.isEmpty()) {
+			syncData.setStatus("COMPLETED");
+			syncData.setLastSyncedTime(Instant.now());
+		} else {
+			Set<String> pendingDates = initializeSync(userId, dates, sources);
+			RSet<String> pendingSources = redissonClient.getSet("healthfile_sync_pending_sources:" + userId);
+			if (!pendingSources.isEmpty()) {
+				syncData.setStatus("INITIATED");
+				sendNotification(userId);
+				syncData.setPendingDates(pendingDates);
+				initiatedFitbitSync(userId);
+			} else {
+				syncData.setStatus("COMPLETED");
+				syncData.setLastSyncedTime(Instant.now());
+			}
+		}
+		syncData.setUser(User.builder().id(userId).build());
 		syncData = userHealthFileSyncRepository.save(syncData);
-		syncData.setPendingDates(pendingDates);
 		return syncData;
 	}
 
 	private Set<String> initializeSync(Long userId, List<String> dates, List<String> sources) {
-		Set<String> completedDates = new HashSet<>();
-		RSet<String> pendingDatesSet = redissonClient.getSet("pending_dates:" + userId);
-		log.info("User intialised sync userId:{}, pendingDatesSet:{}", userId, pendingDatesSet);
-		for (String date : dates) {
-			RSet<String> pendingSourcesSet = redissonClient.getSet("pending_sources:" + userId + ":" + date);
-			pendingSourcesSet.addAll(sources); // Add all sources for each date
-			pendingDatesSet.add(date); // Track the date
+		Set<String> realPendingDates = new HashSet<>();
+		RSet<String> pendingSources = redissonClient.getSet("healthfile_sync_pending_sources:" + userId);
+		if ("STLIOS".equalsIgnoreCase(AuthUtil.getUserPrincipal().getUserActivityData().getClient())
+				&& sources.contains("HEALTH_APAP")) {
+			Set<String> completedDates = new HashSet<>();
+			RSet<String> pendingDatesSet = redissonClient.getSet("pending_dates:" + userId);
+			log.info("User intialised sync userId:{}, pendingDatesSet:{}", userId, pendingDatesSet);
+			for (String date : dates) {
+				RSet<String> pendingSourcesSet = redissonClient.getSet("pending_sources:" + userId + ":" + date);
+				pendingSourcesSet.addAll(sources); // Add all sources for each date
+				pendingDatesSet.add(date); // Track the date
 
-			RSet<String> completedSourcesSet = redissonClient.getSet("completed_sources:" + userId + ":" + date);
-			if (completedSourcesSet.containsAll(sources)) {
-				completedDates.add(date);
+				RSet<String> completedSourcesSet = redissonClient.getSet("completed_sources:" + userId + ":" + date);
+				if (completedSourcesSet.containsAll(sources)) {
+					completedDates.add(date);
+				}
 			}
-
+			realPendingDates = new HashSet<>(pendingDatesSet);
+			realPendingDates.removeAll(completedDates);
+			log.info("User intialised sync userId:{}, realPendingDates:{}", userId, realPendingDates);
+			pendingSources.add("HEALTH_APAP");
+		} else {
+			sources.remove("HEALTH_APAP");
+			pendingSources.addAll(sources);
 		}
-		Set<String> realPendingDates = new HashSet<>(pendingDatesSet);
-		log.info("User intialised sync userId:{}, completedDates:{}", userId, completedDates);
-		realPendingDates.removeAll(completedDates);
-		log.info("User intialised sync userId:{}, realPendingDates:{}", userId, realPendingDates);
 		return realPendingDates;
 	}
 
@@ -109,6 +151,13 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 		Event<SyncDataUpdateEventData> updateEvent = Event.<SyncDataUpdateEventData>builder()
 				.name("health-file-refresh-update").token(AuthUtil.getAuthToken()).data(syncData).build();
 		kafkaUtil.sendMessage(syncDataUpdateTopic, userId.toString(), updateEvent);
+	}
+
+	private void initiatedFitbitSync(Long userId) {
+		FitbitDataSyncEventData syncData = FitbitDataSyncEventData.builder().build();
+		Event<FitbitDataSyncEventData> updateEvent = Event.<FitbitDataSyncEventData>builder()
+				.name("health-file-refresh-initiate-sync").token(AuthUtil.getAuthToken()).data(syncData).build();
+		kafkaUtil.sendMessage(fitbitSyncInitiate, userId.toString(), updateEvent);
 	}
 
 	@Override
