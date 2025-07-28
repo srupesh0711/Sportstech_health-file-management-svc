@@ -94,18 +94,23 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 		if (healthFileDevice.isDeviceConnected() && "FITBIT".equalsIgnoreCase(healthFileDevice.getDeviceName())) {
 			// sources.add("FITBIT");
 		}
-
+		log.info("sources at starting :{}", sources);
 		if (sources.isEmpty()) {
+			log.info("sources at starting completed");
 			syncData.setStatus("COMPLETED");
 			syncData.setLastSyncedTime(Instant.now());
 		} else {
+			log.info("pendingSources userId:{}, sources:{}, dates:{}", userId, sources, dates);
 			Set<String> pendingDates = initializeSync(userId, dates, sources);
 			RSet<String> pendingSources = redissonClient.getSet("healthfile_sync_pending_sources:" + userId);
+			log.info("pendingSources userId:{}, pendingSources:{}", userId, pendingSources);
+			log.info("pendingSources userId:{}, pendingDates:{}", userId, pendingDates);
 			if (!pendingSources.isEmpty()) {
 				syncData.setStatus("INITIATED");
 				sendNotification(userId);
 				syncData.setPendingDates(pendingDates);
 				initiatedFitbitSync(userId);
+				log.info("if");
 			} else {
 				syncData.setStatus("COMPLETED");
 				syncData.setLastSyncedTime(Instant.now());
@@ -119,11 +124,24 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 	private Set<String> initializeSync(Long userId, List<String> dates, List<String> sources) {
 		Set<String> realPendingDates = new HashSet<>();
 		RSet<String> pendingSources = redissonClient.getSet("healthfile_sync_pending_sources:" + userId);
+		log.info("pendingSources starting userId:{}, pendingSources:{}", userId, pendingSources);
+		log.info("pendingSources starting userId:{}, client:{}", userId,
+				AuthUtil.getUserPrincipal().getUserActivityData().getClient());
+		log.info("pendingSources checks :{}",
+				"STLIOS".equalsIgnoreCase(AuthUtil.getUserPrincipal().getUserActivityData().getClient()));
+
+		boolean removed = pendingSources.remove("HEALTH_APAP");
+
+		if (removed) {
+			log.info("Removed HEALTH_APAP for userId:{} ", userId);
+		}
+
 		if ("STLIOS".equalsIgnoreCase(AuthUtil.getUserPrincipal().getUserActivityData().getClient())
-				&& sources.contains("HEALTH_APAP")) {
+				&& sources.contains("HEALTH_APP")) {
+			log.info("pendingSources inside if userId:{}, sources:{}", userId, sources);
 			Set<String> completedDates = new HashSet<>();
 			RSet<String> pendingDatesSet = redissonClient.getSet("pending_dates:" + userId);
-			log.info("User intialised sync userId:{}, pendingDatesSet:{}", userId, pendingDatesSet);
+			log.info("pendingSources inside User intialised sync userId:{}, pendingDatesSet:{}", userId, pendingDatesSet);
 			for (String date : dates) {
 				RSet<String> pendingSourcesSet = redissonClient.getSet("pending_sources:" + userId + ":" + date);
 				pendingSourcesSet.addAll(sources); // Add all sources for each date
@@ -136,12 +154,15 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 			}
 			realPendingDates = new HashSet<>(pendingDatesSet);
 			realPendingDates.removeAll(completedDates);
-			log.info("User intialised sync userId:{}, realPendingDates:{}", userId, realPendingDates);
-			pendingSources.add("HEALTH_APAP");
+			log.info("pendingSources inside User intialised sync userId:{}, realPendingDates:{}", userId, realPendingDates);
+			pendingSources.add("HEALTH_APP");
+			log.info("pendingSources inside userId:{}, pendingSources:{}", userId, pendingSources);
 		} else {
-			sources.remove("HEALTH_APAP");
+			sources.remove("HEALTH_APP");
 			pendingSources.addAll(sources);
+			log.info("pendingSources inside userId:{}, else  pendingSources:{}", userId, pendingSources);
 		}
+		log.info("pendingSources final userId:{}, else  pendingSources:{}", userId, realPendingDates);
 		return realPendingDates;
 	}
 
