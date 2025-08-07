@@ -70,46 +70,38 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 	public UserHealthFileSync inititateSync() {
 		Long userId = AuthUtil.getUserPrincipal().getUserId();
 		UserHealthFileSync syncData = userHealthFileSyncRepository.findByUserId(userId).orElse(new UserHealthFileSync());
-
-		String timeZone = AuthUtil.getUserPrincipal().getTimeZone() != null ? AuthUtil.getUserPrincipal().getTimeZone()
-				: timeZoneOfEuropeBerlin;
-		LocalTimeResponseDTO fromDate = metricsUtil.getLocalTime(syncData.getLastSyncedTime().getEpochSecond(), timeZone);
-		LocalTimeResponseDTO toDate = metricsUtil.getLocalTime(Instant.now().getEpochSecond(), timeZone);
-		LocalDate startDate = fromDate.getLocalDateTime().toLocalDate();
-		LocalDate endDate = toDate.getLocalDateTime().toLocalDate();
-		log.info("User intialised sync userId:{} from : {} , to: {}, timezone: {}, lastSyncTime:{}", userId, fromDate,
-				toDate, timeZone, syncData.getLastSyncedTime().getEpochSecond());
-		List<String> dates = new ArrayList<>();
-		while (!startDate.isAfter(endDate)) {
-			dates.add(startDate.toString()); // Add date as a string (e.g., "2024-12-01")
-			startDate = startDate.plusDays(1); // Increment to the next day
-		}
-		List<String> sources = new ArrayList<>();
 		UserHealthFileDevice healthFileDevice = userHealthFileDeviceRepository.findByUserId(userId)
 				.orElse(new UserHealthFileDevice());
 		Optional<AppleHealthApp> healthApp = appleHealthAppRepository.findByUserIdAndStatus(userId, "ACTIVE");
+		RSet<String> pendingSources = redissonClient.getSet("healthfile_sync_pending_sources:" + userId);
+
+		List<String> sources = new ArrayList<>();
 		if (healthApp.isPresent()) {
 			sources.add("HEALTH_APP");
+			pendingSources.add("HEALTH_APP");
 		}
 		if (healthFileDevice.isDeviceConnected() && "FITBIT".equalsIgnoreCase(healthFileDevice.getDeviceName())) {
-			// sources.add("FITBIT");
+			sources.add("FITBIT");
+			pendingSources.add("FITBIT");
 		}
+
 		log.info("sources at starting :{}", sources);
 		if (sources.isEmpty()) {
-			log.info("sources at starting completed");
 			syncData.setStatus("COMPLETED");
 			syncData.setLastSyncedTime(Instant.now());
+			log.info("sources at starting completed");
 		} else {
-			log.info("pendingSources userId:{}, sources:{}, dates:{}", userId, sources, dates);
-			Set<String> pendingDates = initializeSync(userId, dates, sources);
-			RSet<String> pendingSources = redissonClient.getSet("healthfile_sync_pending_sources:" + userId);
-			log.info("pendingSources userId:{}, pendingSources:{}", userId, pendingSources);
-			log.info("pendingSources userId:{}, pendingDates:{}", userId, pendingDates);
-			if (!pendingSources.isEmpty()) {
+			Set<String> pendingDates = initializeSync(userId, sources, healthApp);
+			RSet<String> currentPendingSources = redissonClient.getSet("healthfile_sync_pending_sources:" + userId);
+			log.info("currentPendingSources userId:{}, pendingSources:{}", userId, currentPendingSources);
+			log.info("currentPendingSources userId:{}, pendingDates:{}", userId, pendingDates);
+			if (!currentPendingSources.isEmpty()) {
 				syncData.setStatus("INITIATED");
 				sendNotification(userId);
 				syncData.setPendingDates(pendingDates);
-				initiatedFitbitSync(userId);
+				if (currentPendingSources.contains("FITBIT")) {
+					initiatedFitbitSync(userId);
+				}
 				log.info("if");
 			} else {
 				syncData.setStatus("COMPLETED");
@@ -121,30 +113,24 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 		return syncData;
 	}
 
-	private Set<String> initializeSync(Long userId, List<String> dates, List<String> sources) {
+	private Set<String> initializeSync(Long userId, List<String> sources, Optional<AppleHealthApp> healthApp) {
 		Set<String> realPendingDates = new HashSet<>();
 		RSet<String> pendingSources = redissonClient.getSet("healthfile_sync_pending_sources:" + userId);
-		log.info("pendingSources starting userId:{}, pendingSources:{}", userId, pendingSources);
-		log.info("pendingSources starting userId:{}, client:{}", userId,
-				AuthUtil.getUserPrincipal().getUserActivityData().getClient());
-		log.info("pendingSources checks :{}",
-				"STLIOS".equalsIgnoreCase(AuthUtil.getUserPrincipal().getUserActivityData().getClient()));
 
+		// TODO remove this in next release.. added to remove incorrect source
 		boolean removed = pendingSources.remove("HEALTH_APAP");
-
 		if (removed) {
 			log.info("Removed HEALTH_APAP for userId:{} ", userId);
 		}
 
 		if ("STLIOS".equalsIgnoreCase(AuthUtil.getUserPrincipal().getUserActivityData().getClient())
 				&& sources.contains("HEALTH_APP")) {
-			log.info("pendingSources inside if userId:{}, sources:{}", userId, sources);
 			Set<String> completedDates = new HashSet<>();
 			RSet<String> pendingDatesSet = redissonClient.getSet("pending_dates:" + userId);
-			log.info("pendingSources inside User intialised sync userId:{}, pendingDatesSet:{}", userId, pendingDatesSet);
-			for (String date : dates) {
+			List<String> pendingDates = appleHealthAppSyncPendingDates(healthApp.get());
+			for (String date : pendingDates) {
 				RSet<String> pendingSourcesSet = redissonClient.getSet("pending_sources:" + userId + ":" + date);
-				pendingSourcesSet.addAll(sources); // Add all sources for each date
+				pendingSourcesSet.add("HEALTH_APP"); // Add all sources for each date
 				pendingDatesSet.add(date); // Track the date
 
 				RSet<String> completedSourcesSet = redissonClient.getSet("completed_sources:" + userId + ":" + date);
@@ -155,14 +141,12 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 			realPendingDates = new HashSet<>(pendingDatesSet);
 			realPendingDates.removeAll(completedDates);
 			log.info("pendingSources inside User intialised sync userId:{}, realPendingDates:{}", userId, realPendingDates);
-			pendingSources.add("HEALTH_APP");
 			log.info("pendingSources inside userId:{}, pendingSources:{}", userId, pendingSources);
 		} else {
 			sources.remove("HEALTH_APP");
-			pendingSources.addAll(sources);
+			pendingSources.remove("HEALTH_APP");
 			log.info("pendingSources inside userId:{}, else  pendingSources:{}", userId, pendingSources);
 		}
-		log.info("pendingSources final userId:{}, else  pendingSources:{}", userId, realPendingDates);
 		return realPendingDates;
 	}
 
@@ -175,9 +159,11 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 	}
 
 	private void initiatedFitbitSync(Long userId) {
+		log.info("fitbit sync initiated at {}", Instant.now());
 		FitbitDataSyncEventData syncData = FitbitDataSyncEventData.builder().build();
 		Event<FitbitDataSyncEventData> updateEvent = Event.<FitbitDataSyncEventData>builder()
-				.name("health-file-refresh-initiate-sync").token(AuthUtil.getAuthToken()).data(syncData).build();
+				.name("health-file-refresh-initiate-sync").token(AuthUtil.getAuthToken()).data(syncData).time(Instant.now())
+				.build();
 		kafkaUtil.sendMessage(fitbitSyncInitiate, userId.toString(), updateEvent);
 	}
 
@@ -217,6 +203,21 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 			log.info("after deletion pendingSourcesSet : {}", pendingSourcesSet);
 			log.info("after deletion completedSourcesSet : {}", completedSourcesSet);
 		}
+	}
+
+	private List<String> appleHealthAppSyncPendingDates(AppleHealthApp healthApp) {
+		String timeZone = AuthUtil.getUserPrincipal().getTimeZone() != null ? AuthUtil.getUserPrincipal().getTimeZone()
+				: timeZoneOfEuropeBerlin;
+		LocalTimeResponseDTO fromDate = metricsUtil.getLocalTime(healthApp.getLastSyncedTime().getEpochSecond(), timeZone);
+		LocalTimeResponseDTO toDate = metricsUtil.getLocalTime(Instant.now().getEpochSecond(), timeZone);
+		LocalDate startDate = fromDate.getLocalDateTime().toLocalDate();
+		LocalDate endDate = toDate.getLocalDateTime().toLocalDate();
+		List<String> pendingDates = new ArrayList<>();
+		while (!startDate.isAfter(endDate)) {
+			pendingDates.add(startDate.toString()); // Add date as a string (e.g., "2024-12-01")
+			startDate = startDate.plusDays(1); // Increment to the next day
+		}
+		return pendingDates;
 	}
 
 }
