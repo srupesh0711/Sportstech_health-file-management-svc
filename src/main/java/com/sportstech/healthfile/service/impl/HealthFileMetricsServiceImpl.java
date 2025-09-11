@@ -1,5 +1,6 @@
 package com.sportstech.healthfile.service.impl;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -98,6 +99,7 @@ public class HealthFileMetricsServiceImpl implements HealthFileMetricsService {
 	public void prepareUserMetricsAndGoals() {
 		UserPrincipal userPrincipal = AuthUtil.getUserPrincipal();
 		Long userId = userPrincipal.getUserId();
+
 		LocalTimeResponseDTO localTimeResponse = metricsUtil.getLocalTime(Instant.now().getEpochSecond(),
 				userPrincipal.getTimeZone());
 
@@ -308,7 +310,6 @@ public class HealthFileMetricsServiceImpl implements HealthFileMetricsService {
 	}
 
 	private void prepareActivityMetrics(Long userId, CountDownLatch countDownLatch) {
-
 		try {
 			List<UserActivityMetrics> activityMetrics = userActivityMetricsRepository.findByUser(userId);
 			Sort sort = Sort.by(Sort.Order.asc("index"));
@@ -336,7 +337,6 @@ public class HealthFileMetricsServiceImpl implements HealthFileMetricsService {
 	}
 
 	private void prepareHealthMetrics(Long userId, CountDownLatch countDownLatch) {
-
 		try {
 			List<UserHealthMetrics> healthMetrics = userHealthMetricsRepository.findByUser(userId);
 			Sort sort = Sort.by(Sort.Order.asc("index"));
@@ -363,7 +363,6 @@ public class HealthFileMetricsServiceImpl implements HealthFileMetricsService {
 	}
 
 	private void prepareOtherMetrics(Long userId, CountDownLatch countDownLatch) {
-
 		try {
 			List<UserOtherMetrics> otherMetrics = userOtherMetricsRepository.findByUser(userId);
 			Sort sort = Sort.by(Sort.Order.asc("index"));
