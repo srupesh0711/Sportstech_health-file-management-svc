@@ -37,6 +37,7 @@ import com.sportstech.healthfile.util.MetricsUtil;
 import com.sportstech.model.healthfile.AppleHealthApp;
 import com.sportstech.model.healthfile.UserActivityMetrics;
 import com.sportstech.model.healthfile.UserGoal;
+import com.sportstech.model.healthfile.UserHealthFileDevice;
 import com.sportstech.model.healthfile.UserHealthFileSync;
 import com.sportstech.model.healthfile.UserHealthMetrics;
 import com.sportstech.model.healthfile.UserOtherMetrics;
@@ -206,7 +207,7 @@ public class HealthFileMetricsServiceImpl implements HealthFileMetricsService {
 				.duration(summarisedData.getDuration()).calories(summarisedData.getCalories())
 				.distance(summarisedData.getDistance()).steps(summarisedData.getSteps())
 				.heartRate(summarisedData.getHeartRate()).heartRateVariability(summarisedData.getHeartRateVariability())
-				.restingHeartRate(summarisedData.getRestingHeartRate()).build();
+				.restingHeartRate(summarisedData.getRestingHeartRate()).sleep(summarisedData.getSleep()).build();
 		healthMetrics.forEach(health -> {
 			health.setMetricValue(health.getHealthMetrics().getValue());
 			health.setDisplayName(health.getHealthMetrics().getDisplayName());
@@ -214,10 +215,14 @@ public class HealthFileMetricsServiceImpl implements HealthFileMetricsService {
 			health.setDisplayUnit(health.getHealthMetrics().getUomName());
 			health.setValue(getMetricsValue(health.getHealthMetrics().getValue(), totalSummarisedData));
 		});
-		boolean deviceConnected = userHealthFileDeviceRepository.findByUserId(userId)
-				.map(result -> result.isDeviceConnected()).orElse(false);
+
+		// TODO for sleep & RHR
+
+		Optional<UserHealthFileDevice> deviceOpt = userHealthFileDeviceRepository.findByUserId(userId);
+		boolean deviceConnected = deviceOpt.map(UserHealthFileDevice::isDeviceConnected).orElse(false);
+		String deviceName = deviceConnected ? deviceOpt.map(UserHealthFileDevice::getDeviceName).orElse(null) : null;
 		UserHealthMetricsDTO responseDTO = UserHealthMetricsDTO.builder().userHealthMetrics(healthMetrics)
-				.wearablesConnected(deviceConnected).build();
+				.wearablesConnected(deviceConnected).deviceName(deviceName).build();
 		return responseDTO;
 	}
 

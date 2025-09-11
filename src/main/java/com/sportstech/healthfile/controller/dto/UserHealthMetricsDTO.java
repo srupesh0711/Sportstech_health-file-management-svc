@@ -17,6 +17,9 @@ public class UserHealthMetricsDTO {
 
 	private List<UserHealthMetrics> userHealthMetrics;
 
+	@Builder.Default
 	private boolean wearablesConnected = false;
+
+	private String deviceName;
 
 }

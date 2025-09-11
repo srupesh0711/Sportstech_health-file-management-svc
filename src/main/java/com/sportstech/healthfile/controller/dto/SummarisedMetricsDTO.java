@@ -16,7 +16,7 @@ public interface SummarisedMetricsDTO {
 
 	Double getRestingHeartRate();
 
-	Long getSleep();
+	Double getSleep();
 
 	Double getBMI();
 

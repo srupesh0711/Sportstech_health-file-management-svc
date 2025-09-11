@@ -23,6 +23,7 @@ public interface DailySummarisedHealthFileDataRepository
 			+ "    SUM(steps) AS steps,\n"
 			+ "    SUM(calories) AS calories,\n"
 			+ "    SUM(distance) AS distance,\n"
+			+ "    SUM(sleep) AS sleep,\n"
 			+ "    ROUND(AVG(NULLIF(heart_rate, 0)), 0) AS heartRate,\n"
 			+ "    ROUND(AVG(NULLIF(heart_rate_variability, 0)), 0) AS heartRateVariability,\n"
 			+ "    ROUND(AVG(NULLIF(resting_heart_rate, 0)), 0) AS restingHeartRate\n"
