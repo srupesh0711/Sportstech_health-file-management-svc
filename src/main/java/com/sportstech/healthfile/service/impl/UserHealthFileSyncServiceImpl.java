@@ -21,11 +21,13 @@ import com.sportstech.config.model.Event;
 import com.sportstech.config.util.AuthUtil;
 import com.sportstech.config.util.KafkaUtil;
 import com.sportstech.healthfile.repository.AppleHealthAppRepository;
+import com.sportstech.healthfile.repository.HealthConnectRepository;
 import com.sportstech.healthfile.repository.UserHealthFileDeviceRepository;
 import com.sportstech.healthfile.repository.UserHealthFileSyncRepository;
 import com.sportstech.healthfile.service.UserHealthFileSyncService;
 import com.sportstech.healthfile.util.MetricsUtil;
 import com.sportstech.model.healthfile.AppleHealthApp;
+import com.sportstech.model.healthfile.HealthConnect;
 import com.sportstech.model.healthfile.UserHealthFileDevice;
 import com.sportstech.model.healthfile.UserHealthFileSync;
 import com.sportstech.model.healthfile.dto.LocalTimeResponseDTO;
@@ -47,6 +49,9 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 
 	@Autowired
 	private UserHealthFileDeviceRepository userHealthFileDeviceRepository;
+
+	@Autowired
+	private HealthConnectRepository healthConnectRepository;
 
 	@Value("${default.time.zone.berlin}")
 	private String timeZoneOfEuropeBerlin;
@@ -73,12 +78,17 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 		UserHealthFileDevice healthFileDevice = userHealthFileDeviceRepository.findByUserId(userId)
 				.orElse(new UserHealthFileDevice());
 		Optional<AppleHealthApp> healthApp = appleHealthAppRepository.findByUserIdAndStatus(userId, "ACTIVE");
+		Optional<HealthConnect> healthConnect = healthConnectRepository.findByUserIdAndStatus(userId, "ACTIVE");
 		RSet<String> pendingSources = redissonClient.getSet("healthfile_sync_pending_sources:" + userId);
 
 		List<String> sources = new ArrayList<>();
 		if (healthApp.isPresent()) {
 			sources.add("HEALTH_APP");
 			pendingSources.add("HEALTH_APP");
+		}
+		if (healthConnect.isPresent()) {
+			sources.add("HEALTH_CONNECT");
+			pendingSources.add("HEALTH_CONNECT");
 		}
 		if (healthFileDevice.isDeviceConnected() && "FITBIT".equalsIgnoreCase(healthFileDevice.getDeviceName())) {
 			sources.add("FITBIT");
@@ -91,7 +101,7 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 			syncData.setLastSyncedTime(Instant.now());
 			log.info("sources at starting completed");
 		} else {
-			Set<String> pendingDates = initializeSync(userId, sources, healthApp);
+			Set<String> pendingDates = initializeSync(userId, sources, healthApp, healthConnect);
 			RSet<String> currentPendingSources = redissonClient.getSet("healthfile_sync_pending_sources:" + userId);
 			log.info("currentPendingSources userId:{}, pendingSources:{}", userId, currentPendingSources);
 			log.info("currentPendingSources userId:{}, pendingDates:{}", userId, pendingDates);
@@ -113,7 +123,8 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 		return syncData;
 	}
 
-	private Set<String> initializeSync(Long userId, List<String> sources, Optional<AppleHealthApp> healthApp) {
+	private Set<String> initializeSync(Long userId, List<String> sources, Optional<AppleHealthApp> healthApp,
+			Optional<HealthConnect> healthConnect) {
 		Set<String> realPendingDates = new HashSet<>();
 		RSet<String> pendingSources = redissonClient.getSet("healthfile_sync_pending_sources:" + userId);
 
@@ -140,6 +151,33 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 			}
 			realPendingDates = new HashSet<>(pendingDatesSet);
 			realPendingDates.removeAll(completedDates);
+
+			sources.remove("HEALTH_CONNECT");
+			pendingSources.remove("HEALTH_CONNECT");
+
+			log.info("pendingSources inside User intialised sync userId:{}, realPendingDates:{}", userId, realPendingDates);
+			log.info("pendingSources inside userId:{}, pendingSources:{}", userId, pendingSources);
+		} else if ("STLANDROID".equalsIgnoreCase(AuthUtil.getUserPrincipal().getUserActivityData().getClient())
+				&& sources.contains("HEALTH_CONNECT")) {
+			Set<String> completedDates = new HashSet<>();
+			RSet<String> pendingDatesSet = redissonClient.getSet("health_connect_pending_dates:" + userId);
+			List<String> pendingDates = healthConnectSyncPendingDates(healthConnect.get());
+			for (String date : pendingDates) {
+				RSet<String> pendingSourcesSet = redissonClient.getSet("pending_sources:" + userId + ":" + date);
+				pendingSourcesSet.add("HEALTH_CONNECT"); // Add all sources for each date
+				pendingDatesSet.add(date); // Track the date
+
+				RSet<String> completedSourcesSet = redissonClient.getSet("completed_sources:" + userId + ":" + date);
+				if (completedSourcesSet.containsAll(sources)) {
+					completedDates.add(date);
+				}
+			}
+			realPendingDates = new HashSet<>(pendingDatesSet);
+			realPendingDates.removeAll(completedDates);
+
+			sources.remove("HEALTH_APP");
+			pendingSources.remove("HEALTH_APP");
+
 			log.info("pendingSources inside User intialised sync userId:{}, realPendingDates:{}", userId, realPendingDates);
 			log.info("pendingSources inside userId:{}, pendingSources:{}", userId, pendingSources);
 		} else {
@@ -208,7 +246,7 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 	private List<String> appleHealthAppSyncPendingDates(AppleHealthApp healthApp) {
 		String timeZone = AuthUtil.getUserPrincipal().getTimeZone() != null ? AuthUtil.getUserPrincipal().getTimeZone()
 				: timeZoneOfEuropeBerlin;
-		LocalTimeResponseDTO fromDate = metricsUtil.getLocalTime(healthApp.getLastSyncedTime().getEpochSecond(), timeZone);
+		LocalTimeResponseDTO fromDate = metricsUtil.getLocalTime(healthApp.getLastSyncInTime().getEpochSecond(), timeZone);
 		LocalTimeResponseDTO toDate = metricsUtil.getLocalTime(Instant.now().getEpochSecond(), timeZone);
 		LocalDate startDate = fromDate.getLocalDateTime().toLocalDate();
 		LocalDate endDate = toDate.getLocalDateTime().toLocalDate();
@@ -217,6 +255,24 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 			pendingDates.add(startDate.toString()); // Add date as a string (e.g., "2024-12-01")
 			startDate = startDate.plusDays(1); // Increment to the next day
 		}
+		log.info("pendingDates appleHealthAppSyncPendingDates:{}", pendingDates);
+		return pendingDates;
+	}
+
+	private List<String> healthConnectSyncPendingDates(HealthConnect healthConnect) {
+		String timeZone = AuthUtil.getUserPrincipal().getTimeZone() != null ? AuthUtil.getUserPrincipal().getTimeZone()
+				: timeZoneOfEuropeBerlin;
+		LocalTimeResponseDTO fromDate = metricsUtil.getLocalTime(healthConnect.getLastSyncInTime().getEpochSecond(),
+				timeZone);
+		LocalTimeResponseDTO toDate = metricsUtil.getLocalTime(Instant.now().getEpochSecond(), timeZone);
+		LocalDate startDate = fromDate.getLocalDateTime().toLocalDate();
+		LocalDate endDate = toDate.getLocalDateTime().toLocalDate();
+		List<String> pendingDates = new ArrayList<>();
+		while (!startDate.isAfter(endDate)) {
+			pendingDates.add(startDate.toString()); // Add date as a string (e.g., "2024-12-01")
+			startDate = startDate.plusDays(1); // Increment to the next day
+		}
+		log.info("pendingDates healthConnectSyncPendingDates:{}", pendingDates);
 		return pendingDates;
 	}
 

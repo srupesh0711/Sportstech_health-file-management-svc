@@ -9,4 +9,6 @@ public interface HealthFileDataService {
 
 	Page<HealthFileData> find(SptRsqlArgs args);
 
+	public Page<HealthFileData> findHealthFileDataFromHealthConnect(SptRsqlArgs args);
+
 }
