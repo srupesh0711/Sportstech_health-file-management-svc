@@ -112,7 +112,6 @@ public class UserHealthFileSyncServiceImpl implements UserHealthFileSyncService 
 				if (currentPendingSources.contains("FITBIT")) {
 					initiatedFitbitSync(userId);
 				}
-				log.info("if");
 			} else {
 				syncData.setStatus("COMPLETED");
 				syncData.setLastSyncedTime(Instant.now());

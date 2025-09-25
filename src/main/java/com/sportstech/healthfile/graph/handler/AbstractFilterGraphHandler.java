@@ -21,6 +21,7 @@ import com.sportstech.config.util.AuthUtil;
 import com.sportstech.healthfile.controller.dto.GraphFilterDTO;
 import com.sportstech.healthfile.controller.dto.MetricsGraphResponseDTO;
 import com.sportstech.healthfile.controller.dto.MetricsTranslationDTO;
+import com.sportstech.healthfile.controller.dto.SleepValueUnitDTO;
 import com.sportstech.healthfile.controller.dto.SummarisedMetricsDTO;
 import com.sportstech.healthfile.repository.BMIClassificationRepository;
 import com.sportstech.healthfile.repository.DailySummarisedHealthFileDataRepository;
@@ -296,9 +297,13 @@ public abstract class AbstractFilterGraphHandler implements GraphHandler {
 			metricsTranslationDTO.setUnit(userPreferredUnit);
 		}
 
+		SleepValueUnitDTO sleepValue = SleepValueUnitDTO.builder().hourValue(12).hourUnit("hr").minUnit("min").minValue(35)
+				.build();
+
 		return MetricsGraphResponseDTO.builder().graphData(graphPlots).totalValue(totalValue)
 				.totalValueUnit(metricsTranslationDTO.getUnit()).range(graphRange).minValue(minValue).maxValue(maxValue)
-				.otherAttributes(otherAttributes).rangeText(metricsTranslationDTO.getRangeText()).build();
+				.otherAttributes(otherAttributes).rangeText(metricsTranslationDTO.getRangeText()).sleepValue(sleepValue)
+				.build();
 	}
 
 	public boolean isZero(Object value) {

@@ -95,6 +95,7 @@ public class SixMonthFilterGraphHandler extends AbstractFilterGraphHandler {
 				previousValue = value;
 			}
 			String graphTime = getMonthAbbreviation(currentTime, language);
+
 			GraphFilterDTO plot = GraphFilterDTO.builder().filter(data.getFilter()).graphTimeRange("MONTHLY")
 					.metricValue(data.getMetric()).value(value).dateTime(currentTime).graphTime(graphTime).build();
 			graphPlots.add(plot);

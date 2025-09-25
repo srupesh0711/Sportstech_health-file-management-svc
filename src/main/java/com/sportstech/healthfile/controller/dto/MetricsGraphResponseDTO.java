@@ -31,4 +31,6 @@ public class MetricsGraphResponseDTO {
 
 	private Map<String, Object> otherAttributes;
 
+	private SleepValueUnitDTO sleepValue;
+
 }

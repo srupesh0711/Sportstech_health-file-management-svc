@@ -96,6 +96,11 @@ public class WeekFilterGraphHandler extends AbstractFilterGraphHandler {
 				previousValue = value;
 			}
 			String graphTime = getWeekdayAbbreviation(currentTime, language);
+
+			// if ("SLEEP".equalsIgnoreCase(data.getMetric())) {
+			// value = 8;
+			// }
+
 			GraphFilterDTO plot = GraphFilterDTO.builder().filter(data.getFilter()).graphTimeRange("DAILY")
 					.metricValue(data.getMetric()).value(value).dateTime(currentTime).graphTime(graphTime).build();
 			graphPlots.add(plot);
