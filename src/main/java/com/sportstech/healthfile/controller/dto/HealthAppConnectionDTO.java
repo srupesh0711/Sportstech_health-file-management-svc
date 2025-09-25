@@ -13,4 +13,6 @@ public class HealthAppConnectionDTO {
 
 	private boolean healthApp;
 
+	private boolean healthConnect;
+
 }

@@ -12,9 +12,11 @@ import org.springframework.stereotype.Service;
 import com.sportstech.config.request.filter.SptRsqlArgs;
 import com.sportstech.config.util.AuthUtil;
 import com.sportstech.healthfile.repository.AppleHealthAppRepository;
+import com.sportstech.healthfile.repository.HealthConnectRepository;
 import com.sportstech.healthfile.repository.HealthFileDataRepository;
 import com.sportstech.healthfile.service.HealthFileDataService;
 import com.sportstech.model.healthfile.AppleHealthApp;
+import com.sportstech.model.healthfile.HealthConnect;
 import com.sportstech.model.healthfile.HealthFileData;
 import com.sportstech.model.user.User;
 
@@ -29,6 +31,9 @@ public class HealthFileDataServiceImpl implements HealthFileDataService {
 
 	@Autowired
 	private AppleHealthAppRepository appleHealthAppRepository;
+
+	@Autowired
+	private HealthConnectRepository healthConnectRepository;
 
 	@Override
 	public Page<HealthFileData> find(SptRsqlArgs args) {
@@ -46,8 +51,8 @@ public class HealthFileDataServiceImpl implements HealthFileDataService {
 				"STLIOS");
 		Specification<HealthFileData> source = (root, query, builder) -> builder.equal(root.get("sourceType"), "INTERNAL");
 		Specification<HealthFileData> userMatches = (root, query, builder) -> builder.equal(root.get("user"), user);
-		Specification<HealthFileData> startFrom = (root, query, builder) -> builder
-				.greaterThanOrEqualTo(root.get("startTime"), from);
+		Specification<HealthFileData> startFrom = (root, query, builder) -> builder.greaterThan(root.get("startTime"),
+				from);
 		Specification<HealthFileData> toDate = (root, query, builder) -> builder.lessThanOrEqualTo(root.get("startTime"),
 				to);
 
@@ -60,6 +65,33 @@ public class HealthFileDataServiceImpl implements HealthFileDataService {
 		}
 		return healthFileData;
 
+	}
+
+	@Override
+	public Page<HealthFileData> findHealthFileDataFromHealthConnect(SptRsqlArgs args) {
+		Long userId = AuthUtil.getUserPrincipal().getUserId();
+		User user = User.builder().id(userId).build();
+
+		HealthConnect hc = healthConnectRepository.findByUserIdAndStatus(userId, "ACTIVE")
+				.orElseThrow(() -> new ResourceNotFoundException("Could not find user HealthConnect connection"));
+
+		Instant from = hc.getLastSyncOutTime();
+		Instant to = Instant.now();
+
+		Specification<HealthFileData> notStlIos = (root, q, cb) -> cb.notEqual(root.get("client"), "STLANDROID");
+		Specification<HealthFileData> internalSource = (root, q, cb) -> cb.equal(root.get("sourceType"), "INTERNAL");
+		Specification<HealthFileData> sameUser = (root, q, cb) -> cb.equal(root.get("user"), user);
+		Specification<HealthFileData> startFrom = (root, q, cb) -> cb.greaterThan(root.get("startTime"), from);
+		Specification<HealthFileData> toDate = (root, q, cb) -> cb.lessThanOrEqualTo(root.get("startTime"), to);
+
+		Specification<HealthFileData> baseSpec = notStlIos.and(internalSource).and(sameUser).and(startFrom).and(toDate);
+
+		if (StringUtils.isNotBlank(args.getSearch())) {
+			return healthFileDataRepository.findAll(baseSpec.and((Specification<HealthFileData>) args.getSpec()),
+					args.getPageable());
+		} else {
+			return healthFileDataRepository.findAll(baseSpec, args.getPageable());
+		}
 	}
 
 }

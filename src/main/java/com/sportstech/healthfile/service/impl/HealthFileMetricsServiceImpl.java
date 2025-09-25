@@ -26,6 +26,7 @@ import com.sportstech.healthfile.controller.dto.UserHealthMetricsDTO;
 import com.sportstech.healthfile.repository.ActivityMetricsEnumRepository;
 import com.sportstech.healthfile.repository.AppleHealthAppRepository;
 import com.sportstech.healthfile.repository.DailySummarisedHealthFileDataRepository;
+import com.sportstech.healthfile.repository.HealthConnectRepository;
 import com.sportstech.healthfile.repository.HealthMetricsEnumRepository;
 import com.sportstech.healthfile.repository.OtherMetricsRepository;
 import com.sportstech.healthfile.repository.UserActivityMetricsRepository;
@@ -36,6 +37,7 @@ import com.sportstech.healthfile.repository.UserOtherMetricsRepository;
 import com.sportstech.healthfile.service.HealthFileMetricsService;
 import com.sportstech.healthfile.util.MetricsUtil;
 import com.sportstech.model.healthfile.AppleHealthApp;
+import com.sportstech.model.healthfile.HealthConnect;
 import com.sportstech.model.healthfile.UserActivityMetrics;
 import com.sportstech.model.healthfile.UserGoal;
 import com.sportstech.model.healthfile.UserHealthFileDevice;
@@ -88,6 +90,9 @@ public class HealthFileMetricsServiceImpl implements HealthFileMetricsService {
 
 	@Autowired
 	private AppleHealthAppRepository appleHealthAppRepository;
+
+	@Autowired
+	private HealthConnectRepository healthConnectRepository;
 
 	@Value("${default.time.zone.berlin}")
 	private String timeZoneOfEuropeBerlin;
@@ -149,8 +154,9 @@ public class HealthFileMetricsServiceImpl implements HealthFileMetricsService {
 
 		UserHealthFileSync syncData = userHealthFileSyncRepository.findByUserId(userId).orElse(new UserHealthFileSync());
 		Optional<AppleHealthApp> healthApp = appleHealthAppRepository.findByUserIdAndStatus(userId, "ACTIVE");
-		boolean healthAppConnected = healthApp.isPresent();
-		response.setHealthAppConnected(healthAppConnected);
+		Optional<HealthConnect> healthConnect = healthConnectRepository.findByUserIdAndStatus(userId, "ACTIVE");
+		response.setHealthAppConnected(healthApp.isPresent());
+		response.setHealthConnect(healthConnect.isPresent());
 		response.setLastSyncedTime(syncData.getLastSyncedTime());
 		response.setHealthApp("Apple HealthApp");
 		response.setSyncStatus(syncData.getStatus());
