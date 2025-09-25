@@ -46,6 +46,21 @@ public class HealthFileGraphMobileController {
 
 	}
 
+	@GetMapping(value = { "/v1/sleep", "/v1/sleep/" })
+	@JsonView(Views.AppSummarized.class)
+	public ResponseEntity<StandardResponseData<MetricsGraphResponseDTO>> getSleepGraph(
+			@RequestParam(value = "from", required = false) Long from, @RequestParam(value = "to", required = false) Long to,
+			@RequestParam(value = "filter", required = true) String filter,
+			@RequestParam(value = "metric", required = true) String metric) {
+
+		return Response
+				.standard(
+						systemMessageHandler
+								.getSystemMessage(SystemMessageCodeConstants.SUCCESS, SystemMessageScopeConstants.GLOBAL).getBody(),
+						HttpStatus.OK, healthFileGraphService.getSleepGraph(from, to, filter, metric));
+
+	}
+
 	@PatchMapping(value = { "/preferred-unit", "/preferred-unit/" })
 	public ResponseEntity<StandardResponseData<String>> updatePreferredUnit(
 			@RequestBody UpdateGraphPreferredUnitRequestDTO request) {

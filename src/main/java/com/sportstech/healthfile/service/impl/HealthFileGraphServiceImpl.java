@@ -11,6 +11,7 @@ import com.sportstech.healthfile.controller.dto.MetricsGraphRequestDTO;
 import com.sportstech.healthfile.controller.dto.MetricsGraphResponseDTO;
 import com.sportstech.healthfile.controller.dto.UpdateGraphPreferredUnitRequestDTO;
 import com.sportstech.healthfile.graph.handler.FilterGraphHandler;
+import com.sportstech.healthfile.graph.handler.sleep.SleepFilterGraphHandler;
 import com.sportstech.healthfile.repository.UserOtherMetricsRepository;
 import com.sportstech.healthfile.service.HealthFileGraphService;
 import com.sportstech.model.healthfile.UserOtherMetrics;
@@ -22,12 +23,21 @@ public class HealthFileGraphServiceImpl implements HealthFileGraphService {
 	private FilterGraphHandler filterGraphHandler;
 
 	@Autowired
+	private SleepFilterGraphHandler sleepFilterGraphHandler;
+
+	@Autowired
 	protected UserOtherMetricsRepository userOtherMetricsRepository;
 
 	public MetricsGraphResponseDTO getMetricsGraph(Long from, Long to, String filter, String metric) {
 		MetricsGraphRequestDTO requestDTO = MetricsGraphRequestDTO.builder().from(from).to(to).filter(filter).metric(metric)
 				.build();
 		return filterGraphHandler.handleUpdate(requestDTO);
+	}
+
+	public MetricsGraphResponseDTO getSleepGraph(Long from, Long to, String filter, String metric) {
+		MetricsGraphRequestDTO requestDTO = MetricsGraphRequestDTO.builder().from(from).to(to).filter(filter).metric(metric)
+				.build();
+		return sleepFilterGraphHandler.handleUpdate(requestDTO);
 	}
 
 	@Override

@@ -91,6 +91,10 @@ public class YearFilterGraphHandler extends AbstractFilterGraphHandler {
 				previousValue = value;
 			}
 			String graphTime = getMonthAbbreviation(currentTime, language);
+			if ("SLEEP".equalsIgnoreCase(data.getMetric())) {
+				value = 30;
+			}
+
 			GraphFilterDTO plot = GraphFilterDTO.builder().filter(data.getFilter()).graphTimeRange("MONTHLY")
 					.metricValue(data.getMetric()).value(value).dateTime(currentTime).graphTime(graphTime).build();
 			graphPlots.add(plot);
