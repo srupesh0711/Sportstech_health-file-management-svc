@@ -79,7 +79,7 @@ spec:
         - name: OTEL_INSTRUMENTATION_MESSAGING_EXPERIMENTAL_RECEIVE_TELEMETRY_ENABLED
           value: "true"
         - name: OTEL_INSTRUMENTATION_REDISSON_ENABLED
-          value: "false"   # ← disables all Redisson/Redis spans at source
+          value: "false"
         - name: OTEL_INSTRUMENTATION_HIKARICP_ENABLED  
           value: "false"
         resources:
